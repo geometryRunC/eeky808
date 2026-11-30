@@ -1,0 +1,50 @@
+{% extends "vid_base.html" %}
+{% block body %}
+<section class="forum-section">
+    <h1 class="forum-h1">admin — video users</h1>
+
+    <h2 class="forum-h2">create user</h2>
+    <form method="post" action="/vid/admin/create" class="forum-form">
+        <label>username
+            <input type="text" name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" />
+        </label>
+        <label>password
+            <input type="password" name="password" required minlength="6" />
+        </label>
+        <label>role
+            <select name="role">
+                <option value="user" selected>user</option>
+                <option value="admin">admin</option>
+            </select>
+        </label>
+        <div class="forum-form-actions">
+            <button type="submit" class="btn btn-primary">create</button>
+        </div>
+    </form>
+
+    <h2 class="forum-h2">users ({{ users | length }})</h2>
+    <div class="forum-user-list">
+        {% for u in users %}
+            <div class="forum-user-row">
+                <div class="forum-user-main">
+                    <span class="forum-user-name">
+                        {{ u.username }}
+                        {% if u.role == "admin" %}<span class="badge-role badge-admin">admin</span>{% endif %}
+                    </span>
+                </div>
+                <div class="forum-user-actions">
+                    <form method="post" action="/vid/admin/user/{{ u.id }}/reset-pass" style="display:inline-flex;gap:6px;align-items:center">
+                        <input type="password" name="new_password" placeholder="new password" minlength="6" required class="forum-select-sm" style="width:130px" />
+                        <button class="forum-btn-sm">reset pw</button>
+                    </form>
+                    {% if u.id != user.id %}
+                    <form method="post" action="/vid/admin/user/{{ u.id }}/delete" style="display:inline" onsubmit="return confirm('delete {{ u.username }}?');">
+                        <button class="forum-btn-sm forum-btn-danger">delete</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}
