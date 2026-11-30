@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ video.title }} - eeky808</title>
+
+    <!-- Discord / OG embed -->
+    <meta property="og:site_name" content="eeky808 videos">
+    <meta property="og:title" content="{{ video.title }}">
+    <meta property="og:description" content="{{ video.description or 'video on eeky808' }}">
+    <meta property="og:type" content="video.other">
+    <meta property="og:url" content="{{ request.url }}">
+    <meta property="og:video" content="{{ video.video_url }}">
+    <meta property="og:video:type" content="{{ media_type }}">
+    <meta property="og:video:secure_url" content="{{ video.video_url }}">
+    <meta property="og:image" content="{{ thumb_url }}">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="720">
+    <meta name="theme-color" content="#8b5cf6">
+    <meta name="twitter:card" content="player">
+    <meta name="twitter:title" content="{{ video.title }}">
+    <meta name="twitter:description" content="{{ video.description or 'video on eeky808' }}">
+    <meta name="twitter:image" content="{{ thumb_url }}">
+    <meta name="twitter:player:stream" content="{{ video.video_url }}">
+    <meta name="twitter:player:stream:content_type" content="{{ media_type }}">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+    <div class="bg-orb bg-orb-1"></div>
+    <div class="bg-orb bg-orb-2"></div>
+    <div class="bg-orb bg-orb-3"></div>
+
+    <main class="container">
+        <nav class="forum-nav">
+            <a href="/" class="forum-nav-brand">eeky808</a>
+            <div class="forum-nav-links">
+                <a href="/vid">videos</a>
+                {% if user %}
+                    <a href="/vid/upload">upload</a>
+                    {% if user.role == "admin" %}<a href="/vid/admin">admin</a>{% endif %}
+                    <span class="forum-nav-user">{{ user.username }}</span>
+                    <form method="post" action="/vid/logout" style="display:inline">
+                        <button type="submit" class="forum-nav-btn">logout</button>
+                    </form>
+                {% else %}
+                    <a href="/vid/login">login</a>
+                {% endif %}
+            </div>
+        </nav>
+
+        <article class="vid-watch">
+            <h1 class="forum-h1">{{ video.title }}</h1>
+            <p class="forum-post-sub">
+                by {{ video.username or "unknown" }}
+                &middot; <span data-ts="{{ video.created_at }}"></span>
+            </p>
+
+            <div class="vid-player-wrap">
+                <video
+                    class="vid-player"
+                    controls
+                    preload="metadata"
+                    playsinline
+                    poster="{{ thumb_url }}"
+                    src="{{ video.video_url }}">
+                    your browser does not support video.
+                </video>
+            </div>
+
+            {% if video.description %}
+                <p class="vid-description">{{ video.description }}</p>
+            {% endif %}
+
+            <div class="vid-share">
+                <span class="forum-empty-small">share in discord:</span>
+                <code class="vid-share-url">{{ request.url }}</code>
+            </div>
+
+            {% if can_delete %}
+                <form method="post" action="/vid/{{ video.id }}/delete" onsubmit="return confirm('delete this video?');" style="margin-top:20px">
+                    <button class="forum-btn-sm forum-btn-danger">delete video</button>
+                </form>
+            {% endif %}
+        </article>
+
+        <footer class="footer">
+            <span>inspired by <a href="https://www.roblox.com/games/9527099245/Build-Logic" target="_blank" rel="noopener">build logic on roblox</a> by tomtom4500</span>
+            <span>&middot;</span>
+            <a href="/">home</a>
+            <span>&middot;</span>
+            <a href="/vid">videos</a>
+        </footer>
+    </main>
+
+    <script>
+        document.querySelectorAll("[data-ts]").forEach(function(el){
+            var ts = parseFloat(el.dataset.ts);
+            if(!ts) return;
+            var d = Date.now()/1000 - ts;
+            var out;
+            if(d<60) out = Math.floor(d)+"s ago";
+            else if(d<3600) out = Math.floor(d/60)+"m ago";
+            else if(d<86400) out = Math.floor(d/3600)+"h ago";
+            else out = new Date(ts*1000).toLocaleDateString();
+            el.textContent = out;
+        });
+    </script>
+</body>
+  </html>
