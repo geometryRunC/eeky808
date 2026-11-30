@@ -1,0 +1,79 @@
+{% extends "vid_base.html" %}
+{% block body %}
+<section class="forum-section">
+    <h1 class="forum-h1">upload video</h1>
+
+    <form id="upload-form" class="forum-form">
+        <label>title
+            <input type="text" name="title" id="f-title" required maxlength="200" placeholder="my cool clip" />
+        </label>
+        <label>description (optional)
+            <textarea name="description" id="f-desc" rows="3" maxlength="2000" placeholder="what's this about?"></textarea>
+        </label>
+        <label>upload file (mp4/webm/mov, max 200 MB)
+            <input type="file" id="f-file" accept="video/mp4,video/webm,video/quicktime,video/*" />
+        </label>
+        <p class="forum-empty-small" id="upload-status">no file selected</p>
+        <label>or paste video url
+            <input type="url" name="video_url" id="f-url" placeholder="https://files.catbox.moe/abc.mp4" />
+        </label>
+        <label>thumbnail url (optional — auto-generated if blank)
+            <input type="url" name="thumb_url" id="f-thumb" placeholder="https://..." />
+        </label>
+        <div class="forum-form-actions">
+            <a href="/vid" class="btn btn-ghost">cancel</a>
+            <button type="submit" class="btn btn-primary" id="submit-btn">upload -&gt;</button>
+        </div>
+    </form>
+</section>
+
+<form id="real-form" method="post" action="/vid/upload" style="display:none">
+    <input type="hidden" name="title" id="r-title" />
+    <input type="hidden" name="description" id="r-desc" />
+    <input type="hidden" name="video_url" id="r-url" />
+    <input type="hidden" name="thumb_url" id="r-thumb" />
+</form>
+
+<script>
+(function(){
+    var form = document.getElementById('upload-form');
+    var status = document.getElementById('upload-status');
+    var submitBtn = document.getElementById('submit-btn');
+
+    form.addEventListener('submit', async function(e){
+        e.preventDefault();
+        var title = document.getElementById('f-title').value.trim();
+        var desc = document.getElementById('f-desc').value.trim();
+        var thumb = document.getElementById('f-thumb').value.trim();
+        var url = document.getElementById('f-url').value.trim();
+        var file = document.getElementById('f-file').files[0];
+
+        if(!title){ status.textContent = '> title required'; return; }
+
+        if(file){
+            status.textContent = '> uploading file (' + (file.size/1024/1024).toFixed(1) + ' MB)...';
+            submitBtn.disabled = true;
+            var fd = new FormData();
+            fd.append('file', file);
+            try {
+                var res = await fetch('/api/vid/upload', { method: 'POST', body: fd });
+                var data = await res.json();
+                if(!res.ok){ status.textContent = '> ' + (data.detail || 'upload failed'); submitBtn.disabled=false; return; }
+                url = data.url;
+                status.textContent = '> uploaded! saving...';
+            } catch(err){
+                status.textContent = '> network error'; submitBtn.disabled=false; return;
+            }
+        }
+
+        if(!url){ status.textContent = '> paste a URL or pick a file'; submitBtn.disabled=false; return; }
+
+        document.getElementById('r-title').value = title;
+        document.getElementById('r-desc').value = desc;
+        document.getElementById('r-url').value = url;
+        document.getElementById('r-thumb').value = thumb;
+        document.getElementById('real-form').submit();
+    });
+})();
+</script>
+{% endblock %}
