@@ -1,4 +1,4 @@
-"""Video embedder with admin-only account creation."""
+"""Video embedder with admin-only account creation + Range-capable proxy."""
 import os
 import io
 import re
@@ -13,7 +13,9 @@ from urllib.parse import urlparse, urlunparse, parse_qs, quote
 import asyncpg
 import httpx
 from fastapi import APIRouter, Request, HTTPException, UploadFile, File
-from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, Response
+from fastapi.responses import (
+    HTMLResponse, RedirectResponse, JSONResponse, Response, StreamingResponse,
+)
 from fastapi.templating import Jinja2Templates
 
 try:
@@ -38,6 +40,7 @@ _session_cache: dict = {}
 _CACHE_TTL = 30
 
 
+# ---------- Pool / schema ----------
 def _parse_dsn(raw: str):
     parsed = urlparse(raw)
     qs = parse_qs(parsed.query)
@@ -137,6 +140,7 @@ async def _bootstrap_admin(pool):
             print(f"[vid] created admin '{username}'")
 
 
+# ---------- Auth ----------
 def _hash_pw(pw: str, salt: bytes) -> str:
     return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt, 100_000).hex()
 
@@ -218,6 +222,7 @@ def _set_session_cookie(response, token):
     )
 
 
+# ---------- Thumbnails ----------
 def _generate_thumbnail(title: str, size=(1280, 720)) -> bytes:
     if not _PIL:
         return b""
@@ -288,6 +293,10 @@ def _detect_video_type(url: str) -> str:
     if u.endswith(".mov") or ".mov?" in u:
         return "video/quicktime"
     return "video/mp4"
+
+
+def _get_proxy_url(request: Request, video_id: int) -> str:
+    return str(request.url_for("vid_stream_proxy", vid=video_id))
 
 
 # ---------- Routes ----------
@@ -508,6 +517,10 @@ async def watch_page(vid: int, request: Request):
         raise HTTPException(404, "video not found")
     video = dict(row)
     media_type = _detect_video_type(video["video_url"])
+
+    # use proxy URL so browser/Discord see same-origin, .mp4-suffixed, range-capable
+    video["video_url"] = _get_proxy_url(request, vid)
+
     thumb_url = video["thumb_url"] or str(request.url_for("watch_thumb", vid=vid))
     can_delete = bool(user and (user["id"] == video["author_id"] or user["role"] == "admin"))
     return templates.TemplateResponse(request, "vid_watch.html", {
@@ -515,6 +528,61 @@ async def watch_page(vid: int, request: Request):
         "video": video, "media_type": media_type,
         "thumb_url": thumb_url, "can_delete": can_delete,
     })
+
+
+@watch_router.get("/watch/{vid}/stream.mp4", name="vid_stream_proxy")
+async def vid_stream_proxy(vid: int, request: Request):
+    """Stream the video from the source through our domain, forwarding Range headers."""
+    pool = await _ensure_pool()
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow("SELECT video_url FROM videos WHERE id = $1", vid)
+    if not row:
+        raise HTTPException(404, "video not found")
+
+    source_url = row["video_url"]
+
+    # forward Range header if present (needed for seeking)
+    fwd_headers = {}
+    if "range" in request.headers:
+        fwd_headers["range"] = request.headers["range"]
+
+    client = httpx.AsyncClient(timeout=None, follow_redirects=True)
+    try:
+        req = client.build_request("GET", source_url, headers=fwd_headers)
+        resp = await client.send(req, stream=True)
+    except Exception as e:
+        await client.aclose()
+        raise HTTPException(502, f"could not fetch source: {e}")
+
+    if resp.status_code >= 400:
+        await resp.aclose()
+        await client.aclose()
+        raise HTTPException(resp.status_code, "source returned an error")
+
+    # forward the headers that matter for playback
+    out_headers = {
+        "accept-ranges": "bytes",
+        "cache-control": "public, max-age=3600",
+    }
+    for h in ("content-type", "content-length", "content-range"):
+        if h in resp.headers:
+            out_headers[h] = resp.headers[h]
+    if "content-type" not in out_headers:
+        out_headers["content-type"] = "video/mp4"
+
+    async def stream_body():
+        try:
+            async for chunk in resp.aiter_bytes(chunk_size=65536):
+                yield chunk
+        finally:
+            await resp.aclose()
+            await client.aclose()
+
+    return StreamingResponse(
+        stream_body(),
+        status_code=resp.status_code,
+        headers=out_headers,
+    )
 
 
 @watch_router.get("/watch/{vid}/thumb.png", name="watch_thumb")
@@ -533,4 +601,4 @@ async def watch_thumb(vid: int):
         content=png,
         media_type="image/png",
         headers={"Cache-Control": "public, max-age=3600"},
-                          )
+    )
