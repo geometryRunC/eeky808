@@ -1,4 +1,4 @@
-"""Video embedder with admin-only account creation + Range-capable proxy."""
+"""Video embedder with admin-only accounts + S3 storage (Backblaze B2)."""
 import os
 import io
 import re
@@ -14,9 +14,11 @@ import asyncpg
 import httpx
 from fastapi import APIRouter, Request, HTTPException, UploadFile, File
 from fastapi.responses import (
-    HTMLResponse, RedirectResponse, JSONResponse, Response, StreamingResponse,
+    HTMLResponse, RedirectResponse, JSONResponse, Response, StreamingResponse, FileResponse,
 )
 from fastapi.templating import Jinja2Templates
+
+import storage
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -477,29 +479,42 @@ async def vid_delete(vid: int, request: Request):
         raise HTTPException(404)
     if user["id"] != row["author_id"] and user["role"] != "admin":
         raise HTTPException(403, "not yours")
+    # best-effort remove from storage
+    try:
+        storage.delete_video(row["video_url"])
+    except Exception as e:
+        print(f"[vid] storage delete failed: {e}")
     async with pool.acquire() as conn:
         await conn.execute("DELETE FROM videos WHERE id = $1", vid)
     return RedirectResponse("/vid", status_code=303)
 
 
+# ---------- Upload endpoint (Backblaze B2 via S3 API) ----------
 @api_router.post("/upload")
 async def vid_api_upload(request: Request, file: UploadFile = File(...)):
     pool = await _ensure_pool()
     user = await _current_user(request, pool)
     if not user:
         raise HTTPException(401, "login required")
+
+    if not storage.is_configured():
+        raise HTTPException(500, "storage not configured (missing B2 env vars)")
+
     data = await file.read()
     if len(data) > 200 * 1024 * 1024:
         raise HTTPException(400, "video too big (max 200 MB)")
-    async with httpx.AsyncClient(timeout=300) as client:
-        r = await client.post(
-            "https://catbox.moe/user/api.php",
-            data={"reqtype": "fileupload"},
-            files={"fileToUpload": (file.filename or "video.mp4", data, file.content_type or "video/mp4")},
+
+    try:
+        url = storage.upload_video(
+            file_bytes=data,
+            original_filename=file.filename or "video.mp4",
+            content_type=file.content_type or "video/mp4",
         )
-    if r.status_code >= 400 or not r.text.startswith("https://"):
-        raise HTTPException(502, f"upload failed: {r.text[:200]}")
-    return JSONResponse({"url": r.text.strip()})
+    except Exception as e:
+        print(f"[vid upload] storage error: {e}")
+        raise HTTPException(502, f"upload failed: {e}")
+
+    return JSONResponse({"url": url})
 
 
 # ---------- Public watch page ----------
@@ -517,10 +532,7 @@ async def watch_page(vid: int, request: Request):
         raise HTTPException(404, "video not found")
     video = dict(row)
     media_type = _detect_video_type(video["video_url"])
-
-    # use proxy URL so browser/Discord see same-origin, .mp4-suffixed, range-capable
     video["video_url"] = _get_proxy_url(request, vid)
-
     thumb_url = video["thumb_url"] or str(request.url_for("watch_thumb", vid=vid))
     can_delete = bool(user and (user["id"] == video["author_id"] or user["role"] == "admin"))
     return templates.TemplateResponse(request, "vid_watch.html", {
@@ -530,9 +542,9 @@ async def watch_page(vid: int, request: Request):
     })
 
 
+@watch_router.head("/watch/{vid}/stream.mp4")
 @watch_router.get("/watch/{vid}/stream.mp4", name="vid_stream_proxy")
 async def vid_stream_proxy(vid: int, request: Request):
-    """Stream the video from the source through our domain, forwarding Range headers."""
     pool = await _ensure_pool()
     async with pool.acquire() as conn:
         row = await conn.fetchrow("SELECT video_url FROM videos WHERE id = $1", vid)
@@ -540,15 +552,15 @@ async def vid_stream_proxy(vid: int, request: Request):
         raise HTTPException(404, "video not found")
 
     source_url = row["video_url"]
+    method = "HEAD" if request.method == "HEAD" else "GET"
 
-    # forward Range header if present (needed for seeking)
     fwd_headers = {}
     if "range" in request.headers:
         fwd_headers["range"] = request.headers["range"]
 
     client = httpx.AsyncClient(timeout=None, follow_redirects=True)
     try:
-        req = client.build_request("GET", source_url, headers=fwd_headers)
+        req = client.build_request(method, source_url, headers=fwd_headers)
         resp = await client.send(req, stream=True)
     except Exception as e:
         await client.aclose()
@@ -559,16 +571,25 @@ async def vid_stream_proxy(vid: int, request: Request):
         await client.aclose()
         raise HTTPException(resp.status_code, "source returned an error")
 
-    # forward the headers that matter for playback
+    ct = resp.headers.get("content-type", "video/mp4").split(";")[0].strip().lower()
+    if ct not in ("video/mp4", "video/webm", "video/quicktime"):
+        ct = "video/mp4"
+
     out_headers = {
         "accept-ranges": "bytes",
         "cache-control": "public, max-age=3600",
+        "content-type": ct,
+        "access-control-allow-origin": "*",
+        "access-control-expose-headers": "Content-Length, Content-Range, Accept-Ranges",
     }
-    for h in ("content-type", "content-length", "content-range"):
+    for h in ("content-length", "content-range"):
         if h in resp.headers:
             out_headers[h] = resp.headers[h]
-    if "content-type" not in out_headers:
-        out_headers["content-type"] = "video/mp4"
+
+    if method == "HEAD":
+        await resp.aclose()
+        await client.aclose()
+        return Response(status_code=resp.status_code, headers=out_headers)
 
     async def stream_body():
         try:
