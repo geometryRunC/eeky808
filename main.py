@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 from forum import router as forum_router, api_router as forum_api_router
+from video import router as vid_router, api_router as vid_api_router, watch_router as vid_watch_router
 
 try:
     from PIL import Image, ImageOps
@@ -532,3 +533,6 @@ def decode_block(body: DecodeBody):
 app.include_router(forum_router)
 app.include_router(forum_api_router)
 app.include_router(api)
+app.include_router(vid_router)
+app.include_router(vid_api_router)
+app.include_router(vid_watch_router)
