@@ -2,4 +2,5 @@ fastapi[all]
 jinja2
 Pillow
 httpx
-asyncpg>=0.29.0
+asyncpg
+boto3
