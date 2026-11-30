@@ -2274,3 +2274,101 @@ input[type="file"].forum-form input {
     font-size: 0.85rem;
     width: 100%;
 }
+
+/* ---------- Video embedder ---------- */
+
+.vid-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px;
+}
+
+.vid-card {
+    display: block;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    text-decoration: none;
+    color: var(--text);
+    transition: all 0.2s ease;
+}
+.vid-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--border-hover);
+    box-shadow: 0 20px 40px -20px rgba(255,255,255,0.25);
+}
+
+.vid-thumb {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background-size: cover;
+    background-position: center;
+    background-color: #111;
+    border-bottom: 1px solid var(--border);
+}
+
+.vid-card-body { padding: 14px 16px; }
+.vid-card-title {
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: #fff;
+    margin-bottom: 4px;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+.vid-card-meta {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-faint);
+}
+
+.vid-watch { margin-bottom: 60px; }
+
+.vid-player-wrap {
+    margin: 24px 0;
+    background: #000;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    box-shadow: 0 30px 60px -30px rgba(0,0,0,0.9);
+}
+
+.vid-player {
+    display: block;
+    width: 100%;
+    max-height: 70vh;
+    background: #000;
+}
+
+.vid-description {
+    font-family: var(--font-display);
+    color: var(--text-dim);
+    line-height: 1.6;
+    font-size: 0.95rem;
+    margin: 20px 0;
+    white-space: pre-wrap;
+}
+
+.vid-share {
+    margin-top: 28px;
+    padding: 16px 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.vid-share-url {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    color: #fff;
+    word-break: break-all;
+    text-transform: none;
+}
