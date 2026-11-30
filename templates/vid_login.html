@@ -1,0 +1,20 @@
+{% extends "vid_base.html" %}
+{% block body %}
+<section class="forum-section forum-section-narrow">
+    <h1 class="forum-h1">log in</h1>
+    {% if error %}<p class="forum-error">{{ error }}</p>{% endif %}
+    <form method="post" action="/vid/login" class="forum-form">
+        <label>username
+            <input type="text" name="username" required autocomplete="username" />
+        </label>
+        <label>password
+            <input type="password" name="password" required autocomplete="current-password" />
+        </label>
+        <input type="hidden" name="next" value="{{ next }}" />
+        <div class="forum-form-actions">
+            <span class="forum-empty-small" style="font-size:0.75rem">accounts made by admin only</span>
+            <button type="submit" class="btn btn-primary">log in</button>
+        </div>
+    </form>
+</section>
+{% endblock %}
