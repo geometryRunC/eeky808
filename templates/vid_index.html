@@ -1,0 +1,39 @@
+{% extends "vid_base.html" %}
+{% block body %}
+<section class="forum-section">
+    <div class="forum-header">
+        <h1 class="forum-h1">videos</h1>
+        <span class="forum-count">{{ videos | length }} video{% if videos|length != 1 %}s{% endif %}</span>
+    </div>
+
+    {% if not videos %}
+        <div class="forum-empty">no videos yet{% if user %}. <a href="/vid/upload">upload one</a>{% endif %}.</div>
+    {% else %}
+        <div class="vid-grid">
+            {% for v in videos %}
+                <a href="/watch/{{ v.id }}" class="vid-card">
+                    <div class="vid-thumb" style="background-image:url('/watch/{{ v.id }}/thumb.png')"></div>
+                    <div class="vid-card-body">
+                        <div class="vid-card-title">{{ v.title }}</div>
+                        <div class="vid-card-meta">{{ v.username or "unknown" }} &middot; <span data-ts="{{ v.created_at }}"></span></div>
+                    </div>
+                </a>
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>
+<script>
+    document.querySelectorAll("[data-ts]").forEach(function(el){
+        var ts = parseFloat(el.dataset.ts);
+        if(!ts) return;
+        var d = Date.now()/1000 - ts;
+        var out;
+        if(d<60) out = Math.floor(d)+"s ago";
+        else if(d<3600) out = Math.floor(d/60)+"m ago";
+        else if(d<86400) out = Math.floor(d/3600)+"h ago";
+        else if(d<604800) out = Math.floor(d/86400)+"d ago";
+        else out = new Date(ts*1000).toLocaleDateString();
+        el.textContent = out;
+    });
+</script>
+{% endblock %}
